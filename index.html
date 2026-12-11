@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whistle to Tab</title>
+<meta name="description" content="Whistle or hum a tune, or open sheet music, and get the notes, guitar tab and chords. Runs in the browser. Nothing is uploaded.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header>
+  <h1>Whistle to Tab</h1>
+  <p class="lede">Whistle or hum a tune, or open sheet music. This page writes out the notes, shows the tab beside them and names the chords. It runs in your browser and sends nothing anywhere.</p>
+</header>
+
+<nav class="tabs" aria-label="Where the music comes from">
+  <button type="button" data-panel="panel-whistle" class="on">1. Whistle or hum</button>
+  <button type="button" data-panel="panel-file">2. Open sheet music</button>
+  <button type="button" data-panel="panel-list">3. Tune list</button>
+</nav>
+
+<section id="panel-whistle" class="panel">
+  <h2>Whistle or hum</h2>
+  <div class="tuner">
+    <div class="tuner-note" id="tuner-note" aria-live="off">–</div>
+    <div class="tuner-side">
+      <div class="needle" aria-hidden="true"><span id="tuner-needle"></span></div>
+      <div id="tuner-detail" class="small">Press “Listen” and whistle one steady note.</div>
+    </div>
+  </div>
+  <p class="controls">
+    <button type="button" id="btn-listen">Listen</button>
+    <button type="button" id="btn-record" disabled>Record a tune</button>
+    <label>I will
+      <select id="sel-range">
+        <option value="whistle">whistle</option>
+        <option value="voice">hum, sing or play an instrument</option>
+      </select>
+    </label>
+    <label>Shortest note
+      <select id="sel-grid">
+        <option value="0.5">eighth note</option>
+        <option value="0.25">sixteenth note</option>
+        <option value="1">quarter note</option>
+      </select>
+    </label>
+  </p>
+  <canvas id="roll" width="900" height="130" aria-label="Pitch trace of what the microphone hears"></canvas>
+  <p class="controls">
+    <label class="filebtn">Open a recording instead <input type="file" id="file-audio" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac"></label>
+    <button type="button" id="btn-demo">No microphone? Try a test tone</button>
+  </p>
+  <div id="heard" hidden>
+    <h3>What it heard</h3>
+    <p id="heard-summary"></p>
+    <h3>Tunes it sounds like</h3>
+    <ol id="matches"></ol>
+    <p class="small">The list compares the steps between your notes with every tune in the tune list, so the key and speed you whistled in do not matter. A match below about 80% is usually a coincidence: many tunes share short runs of notes.</p>
+  </div>
+</section>
+
+<section id="panel-file" class="panel" hidden>
+  <h2>Open sheet music</h2>
+  <p>Open a file with the notes in it: MusicXML (<code>.musicxml</code>, <code>.xml</code>, <code>.mxl</code>), ABC (<code>.abc</code>) or MIDI (<code>.mid</code>). MuseScore and most notation programs can save MusicXML. A scanned page or PDF must first be read by a notation scanner such as Audiveris.</p>
+  <p class="controls">
+    <label class="filebtn">Choose a file <input type="file" id="file-score" accept=".musicxml,.xml,.mxl,.abc,.txt,.mid,.midi"></label>
+    <label id="part-wrap" hidden>Part <select id="sel-part"></select></label>
+  </p>
+  <p><label for="abc-text">Or paste ABC notation here:</label></p>
+  <textarea id="abc-text" rows="7" spellcheck="false" placeholder="X:1&#10;T:My tune&#10;M:4/4&#10;L:1/8&#10;K:G&#10;D2 | G4 B2 G2 | ..."></textarea>
+  <p class="controls"><button type="button" id="btn-abc">Show it</button></p>
+</section>
+
+<section id="panel-list" class="panel" hidden>
+  <h2>Tune list</h2>
+  <p>These are the tunes a whistle is compared with. Choose one to see its notes and tab.</p>
+  <p class="controls">
+    <label>Find <input type="search" id="tune-search" placeholder="title or composer"></label>
+    <label class="filebtn">Add tunes from an ABC file <input type="file" id="file-tunes" accept=".abc,.txt"></label>
+    <span id="tune-count" class="small"></span>
+  </p>
+  <ul id="tune-list" class="tunelist"></ul>
+</section>
+
+<section id="score-section" hidden>
+  <h2 id="score-title">Untitled</h2>
+  <p id="score-info" class="small"></p>
+
+  <fieldset class="settings">
+    <legend>Instrument</legend>
+    <label>Instrument and tuning <select id="sel-instr"></select></label>
+    <label>Capo <select id="sel-capo"></select></label>
+    <label>Hand position
+      <select id="sel-position">
+        <option value="0">lowest (open strings)</option>
+        <option value="3">around fret 3</option>
+        <option value="5">around fret 5</option>
+        <option value="7">around fret 7</option>
+        <option value="9">around fret 9</option>
+        <option value="12">around fret 12</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chk-lefty"> Left-handed</label>
+  </fieldset>
+
+  <fieldset class="settings">
+    <legend>Music</legend>
+    <label>Octave
+      <select id="sel-octave">
+        <option value="auto">best fit</option>
+        <option value="2">2 higher</option><option value="1">1 higher</option>
+        <option value="0">as written</option>
+        <option value="-1">1 lower</option><option value="-2">2 lower</option><option value="-3">3 lower</option>
+      </select>
+    </label>
+    <label>Change key <select id="sel-transpose"></select></label>
+    <label>Key signature <select id="sel-key"></select></label>
+    <label>Beats in a bar
+      <select id="sel-time">
+        <option>2/4</option><option>3/4</option><option selected>4/4</option><option>6/8</option><option>3/8</option><option>2/2</option><option>9/8</option><option>12/8</option>
+      </select>
+    </label>
+    <label>Pickup beats <input type="number" id="num-pickup" min="0" max="8" step="0.5" value="0"></label>
+    <label>Speed <input type="number" id="num-tempo" min="30" max="300" step="1" value="100"> beats a minute</label>
+    <span class="nowrap"><button type="button" id="btn-half" title="Write every note twice as long">Notes ×2</button>
+    <button type="button" id="btn-double" title="Write every note half as long">Notes ÷2</button></span>
+  </fieldset>
+
+  <fieldset class="settings">
+    <legend>Show</legend>
+    <label><input type="checkbox" id="chk-staff" checked> Notes</label>
+    <label><input type="checkbox" id="chk-tab" checked> Tab</label>
+    <label><input type="checkbox" id="chk-chords" checked> Chord names</label>
+    <label><input type="checkbox" id="chk-boxes" checked> Chord shapes</label>
+    <label><input type="checkbox" id="chk-letters"> Note letters</label>
+    <label><input type="checkbox" id="chk-board" checked> Fretboard</label>
+  </fieldset>
+
+  <p class="controls actions">
+    <button type="button" id="btn-play">Play</button>
+    <button type="button" id="btn-chords">Suggest chords</button>
+    <button type="button" id="btn-nochords">Remove chords</button>
+    <span class="sep"></span>
+    Save:
+    <button type="button" id="btn-save-tab">Tab (text)</button>
+    <button type="button" id="btn-save-xml">MusicXML</button>
+    <button type="button" id="btn-save-abc">ABC</button>
+    <button type="button" id="btn-save-mid">MIDI</button>
+    <button type="button" id="btn-print">Print</button>
+  </p>
+  <p id="score-note" class="small"></p>
+
+  <div id="chord-boxes" class="chordboxes"></div>
+  <div id="score" class="score" tabindex="0" aria-label="Notes and tab. Click a note, then use the arrow keys to change it."></div>
+  <p class="small noprint">Click a note to see where it sits on the neck. With a note chosen: ↑ ↓ change the pitch, ← → move along, <kbd>,</kbd> <kbd>.</kbd> make it shorter or longer, <kbd>R</kbd> turns it into a rest, <kbd>Delete</kbd> removes it.</p>
+
+  <div id="board-wrap">
+    <h3>On the neck</h3>
+    <p id="board-info" class="small"></p>
+    <div id="board" class="board"></div>
+    <p class="small noprint"><span class="key now"></span> the chosen note <span class="key alt"></span> other places to play the same note <span class="key used"></span> every position this tune uses</p>
+  </div>
+</section>
+
+<section class="about">
+  <h2>What it does and does not do</h2>
+  <ul>
+    <li><strong>One note at a time.</strong> The listener follows a single line: a whistle, a hum, one voice, one instrument playing a melody. It cannot pick the notes out of a full recording of a band.</li>
+    <li><strong>Sheet music to tab is exact.</strong> Each written note has a fixed pitch, and each pitch has a short list of places on the neck. The page picks the places that need the least hand movement. Change the hand position, tuning or capo and it works them out again.</li>
+    <li><strong>Suggested chords are suggestions.</strong> When the music has chord names, those are shown. When it has none, “Suggest chords” picks chords from the key that fit the notes in each bar. Check them by ear.</li>
+    <li><strong>Naming a tune</strong> only works for tunes in the tune list. The starter list is small. You can add any ABC tune collection to it.</li>
+    <li><strong>Left-handed</strong> turns the fretboard and the chord shapes around. Tab itself reads the same for both hands.</li>
+  </ul>
+  <p>To use it without the internet, save this page's folder and open <code>index.html</code>. Some browsers only allow the microphone on a web address or on <code>localhost</code>; opening a recording works everywhere.</p>
+</section>
+
+<footer>
+  <p>Released under the <a href="LICENSE">Viral Public License</a>. Copy it, change it, host it.</p>
+</footer>
+
+<script src="js/music.js"></script>
+<script src="js/abc.js"></script>
+<script src="js/chords.js"></script>
+<script src="js/tab.js"></script>
+<script src="js/pitch.js"></script>
+<script src="js/match.js"></script>
+<script src="js/io.js"></script>
+<script src="js/render.js"></script>
+<script src="data/chord-shapes.js"></script>
+<script src="data/tunes.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
