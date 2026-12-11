@@ -1,4 +1,4 @@
-/* Whistle to Tab: app.js
+/* WhistleTab: app.js
    The page: microphone, files, tune list, settings, playback and editing.
    Released under the Viral Public License. */
 (function () {
@@ -106,7 +106,15 @@
       ' outside this instrument\'s range and marked “?” in the tab. Try another octave.');
     if (state.assigned.reduced) warn.push(state.assigned.reduced + (state.assigned.reduced === 1 ? ' chord was' : ' chords were') +
       ' thinned out to fit one hand. The top note is always kept.');
-    $('score-note').textContent = warn.join(' ');
+    var noteEl = $('score-note');
+    noteEl.textContent = warn.join(' ');
+    if (!WT.chords.hasChords(v) && v.events.length) {
+      noteEl.appendChild(document.createTextNode((warn.length ? ' ' : '') + 'No chord names in this music.'));
+      var sb = make('button', '', 'Suggest chords'); sb.type = 'button';
+      sb.addEventListener('click', function () { $('btn-chords').click(); });
+      noteEl.appendChild(sb);
+    }
+    noteEl.hidden = !noteEl.textContent;
 
     var boxes = $('chord-boxes');
     boxes.textContent = '';
@@ -129,6 +137,7 @@
     });
     mark('sel', state.selected);
     drawBoard(state.selected);
+    showEditBar();
   }
 
   function mark(cls, ev) {
@@ -150,7 +159,7 @@
         if (!seen[id]) { seen[id] = 1; marks.push({ s: x.s, f: x.f, kind: 'used' }); }
       });
     });
-    var info = 'Click a note in the music to see it here.';
+    var info = 'Tap a note in the music to see where it is played.';
     var now = ev >= 0 ? state.positions[ev] : null;
     if (now) {
       var parts = [];
@@ -174,6 +183,14 @@
     state.selected = ev;
     mark('sel', ev);
     drawBoard(ev);
+    showEditBar();
+  }
+  function showEditBar() {
+    var bar = $('editbar'), ev = state.view && state.selected >= 0 ? state.view.events[state.selected] : null;
+    bar.hidden = !ev;
+    if (!ev) return;
+    var k = M.makeKey(state.view.key.fifths, state.view.key.mode);
+    $('edit-what').textContent = ev.pitches.length ? ev.pitches.map(function (p) { return M.noteLabel(p - options().instrument.written, k, true); }).join(' ') : 'rest';
   }
 
   /* ---------- editing ---------- */
@@ -203,6 +220,7 @@
         ev.pitches = near ? near.pitches.slice(0, 1) : [60];
       }
     });
+    else if (k === 'Escape') select(-1);
     else if (k === 'Delete' || k === 'Backspace') edit(function (ev, i, all) { if (all.length > 1) all.splice(i, 1); });
     else used = false;
     if (used) e.preventDefault();
@@ -385,10 +403,10 @@
     var b = $('btn-record');
     if (!mic.rec) {
       mic.rec = true; mic.frames = []; mic.trace = [];
-      b.textContent = 'Stop and write it out'; b.classList.add('recording');
+      b.textContent = 'Stop'; b.classList.add('recording');
     } else {
       mic.rec = false;
-      b.textContent = 'Record a tune'; b.classList.remove('recording');
+      b.textContent = 'Record'; b.classList.remove('recording');
       heard(mic.frames);
     }
   }
@@ -570,6 +588,7 @@
       ul.appendChild(li);
     });
     $('tune-count').textContent = index.tunes.length + ' tunes' + (shown > 500 ? ' (first 500 shown; type to narrow it down)' : '');
+    $('tune-count-btn').textContent = index.tunes.length;
   }
 
   /* ---------- saving ---------- */
@@ -600,13 +619,25 @@
       if (mine.length) index.add(mine);
     } catch (e) { /* ignore */ }
 
-    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
-      b.addEventListener('click', function () {
-        Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) {
-          x.classList.toggle('on', x === b);
-          $(x.getAttribute('data-panel')).hidden = x !== b;
-        });
+    $('srcbtns').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-panel]');
+      if (!b) return;
+      Array.prototype.forEach.call(document.querySelectorAll('#srcbtns button'), function (x) {
+        x.classList.toggle('on', x === b);
+        $(x.getAttribute('data-panel')).hidden = x !== b;
       });
+      if (b.getAttribute('data-panel') === 'panel-list' && window.innerWidth < 700) $('tune-search').focus({ preventScroll: true });
+    });
+    $('btn-settings').addEventListener('click', function () {
+      var p = $('settings'); p.hidden = !p.hidden;
+      this.setAttribute('aria-expanded', String(!p.hidden));
+      this.classList.toggle('on', !p.hidden);
+    });
+    $('save-menu').addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') this.open = false; });
+    document.addEventListener('click', function (e) { var m = $('save-menu'); if (m.open && !m.contains(e.target)) m.open = false; });
+    $('editbar').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-k]');
+      if (b) onKey({ key: b.getAttribute('data-k'), shiftKey: false, preventDefault: function () {} });
     });
 
     $('btn-listen').addEventListener('click', listen);
@@ -703,6 +734,14 @@
     for (i = 0; i < index.tunes.length; i++) if (index.tunes[i].title === 'Amazing Grace') { setScore(index.score(i), 'An example from the tune list.', true); break; }
   }
 
-  WT.app = { state: state, index: index, setScore: setScore, refresh: refresh, heard: heard, demo: demo, openAbcText: openAbcText };
+  WT.app = { state: state, index: index, setScore: setScore, refresh: refresh, heard: heard, demo: demo, openAbcText: openAbcText,
+    openXml: openXml, openMidi: openMidi, showTunes: showTunes, $: $, make: make };
+  /* A personal songbook library is served at library/ by tools/serve.py on this computer only. */
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    var lib = document.createElement('script');
+    lib.src = 'library/library.js';
+    lib.onerror = function () { lib.remove(); };
+    document.head.appendChild(lib);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

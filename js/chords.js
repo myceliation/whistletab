@@ -1,4 +1,4 @@
-/* Whistle to Tab: chords.js
+/* WhistleTab: chords.js
    Chord names: what notes they hold, naming a group of notes, and suggesting
    chords for a melody that has none.
    Released under the Viral Public License. */

@@ -1,4 +1,4 @@
-/* Whistle to Tab: pitch.js
+/* WhistleTab: pitch.js
    Hears one note at a time (a whistle, a hum, a single instrument line):
    pitch detection, cutting the pitch track into notes, and fitting the notes to a beat.
    Released under the Viral Public License. */

@@ -1,4 +1,4 @@
-/* Whistle to Tab: abc.js
+/* WhistleTab: abc.js
    Reads and writes ABC notation (the plain-text tune format used by folk tune archives).
    Released under the Viral Public License. */
 (function (root) {

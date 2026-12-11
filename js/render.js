@@ -1,4 +1,4 @@
-/* Whistle to Tab: render.js
+/* WhistleTab: render.js
    Draws the staff, the tab under it, the fretboard and chord boxes as SVG.
    Released under the Viral Public License. */
 (function (root) {

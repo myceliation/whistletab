@@ -1,4 +1,4 @@
-/* Whistle to Tab: music.js
+/* WhistleTab: music.js
    Pitch arithmetic, key signatures, the score model and bar layout.
    Released under the Viral Public License.
 

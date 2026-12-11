@@ -1,4 +1,4 @@
-/* Whistle to Tab: tab.js
+/* WhistleTab: tab.js
    Instruments and tunings, choosing a string and fret for every note, chord shapes,
    and plain-text tab.
    Released under the Viral Public License. */

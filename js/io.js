@@ -1,4 +1,4 @@
-/* Whistle to Tab: io.js
+/* WhistleTab: io.js
    MusicXML, compressed MusicXML (.mxl) and MIDI reading and writing.
    Released under the Viral Public License.
 
@@ -409,7 +409,7 @@
     if (score.title) x.push('<work><work-title>' + escapeXml(score.title) + '</work-title></work>');
     x.push('<identification>' +
       (score.composer ? '<creator type="composer">' + escapeXml(score.composer) + '</creator>' : '') +
-      '<encoding><software>Whistle to Tab</software></encoding></identification>');
+      '<encoding><software>WhistleTab</software></encoding></identification>');
     x.push('<part-list><score-part id="P1"><part-name>' + escapeXml(partName) +
       '</part-name></score-part></part-list>');
     x.push('<part id="P1">');

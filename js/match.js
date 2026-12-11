@@ -1,4 +1,4 @@
-/* Whistle to Tab: match.js
+/* WhistleTab: match.js
    Name that tune: compare a short run of notes with every tune in the list.
    The comparison uses the steps between notes, so it does not matter what key
    or how fast the tune was whistled.
