@@ -23,6 +23,7 @@
     <li><b>Name that tune</b><span>Whistle a few bars. It guesses which tune it is, in any key.</span></li>
     <li><b>Sheet music → tab</b><span>MusicXML, MIDI or ABC files become tab you can play.</span></li>
     <li><b>Chords</b><span>Chord names and finger shapes. It can suggest chords when there are none.</span></li>
+    <li><b>Chord sheets</b><span>Open lyrics with chords (ChordPro or plain text). Change key, add a capo, see the shapes.</span></li>
     <li><b>14 instruments</b><span>Guitar in 6 tunings, bass, ukulele, mandolin, banjo. Capo. Left-handed.</span></li>
     <li><b>Save and print</b><span>Tab as text, MusicXML, MIDI, ABC, or print it.</span></li>
   </ul>
@@ -85,13 +86,13 @@
 
 <section id="panel-file" class="panel" hidden>
   <h2>Open sheet music</h2>
-  <p>Works with <b>MusicXML</b> (<code>.musicxml</code> <code>.xml</code> <code>.mxl</code>), <b>MIDI</b> (<code>.mid</code>) and <b>ABC</b> (<code>.abc</code>). MuseScore and most notation programs can save MusicXML. A PDF or photo of a page has to be read by a notation scanner such as Audiveris first.</p>
+  <p>Works with <b>MusicXML</b> (<code>.musicxml</code> <code>.xml</code> <code>.mxl</code>), <b>MIDI</b> (<code>.mid</code>), <b>ABC</b> (<code>.abc</code>) and <b>chord sheets</b>: ChordPro (<code>.cho</code>) or plain text with the chords on the line above the words. MuseScore and most notation programs can save MusicXML. A PDF or photo of a page has to be read by a notation scanner such as Audiveris first.</p>
   <div class="controls">
-    <label class="filebtn big">Choose a file <input type="file" id="file-score" accept=".musicxml,.xml,.mxl,.abc,.txt,.mid,.midi"></label>
+    <label class="filebtn big">Choose a file <input type="file" id="file-score" accept=".musicxml,.xml,.mxl,.abc,.txt,.mid,.midi,.cho,.chopro,.chordpro,.crd"></label>
     <label id="part-wrap" hidden>Part <select id="sel-part"></select></label>
   </div>
   <details class="paste">
-    <summary>Or paste ABC notation</summary>
+    <summary>Or paste ABC or a chord sheet</summary>
     <textarea id="abc-text" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="X:1&#10;T:My tune&#10;M:4/4&#10;L:1/8&#10;K:G&#10;D2 | G4 B2 G2 | ..."></textarea>
     <div class="controls"><button type="button" id="btn-abc">Show it</button></div>
   </details>
@@ -115,28 +116,29 @@
   </div>
 
   <div class="toolbar" id="toolbar" role="toolbar" aria-label="Music controls">
-    <button type="button" id="btn-play" class="primary">Play</button>
+    <button type="button" id="btn-play" class="primary notes-only">Play</button>
     <label class="tb-instr"><span class="vh">Instrument</span><select id="sel-instr"></select></label>
     <button type="button" id="btn-settings" aria-expanded="false" aria-controls="settings">Settings</button>
     <details class="menu" id="save-menu">
       <summary>Save</summary>
       <div class="menu-body">
-        <button type="button" id="btn-save-tab">Tab as text</button>
-        <button type="button" id="btn-save-xml">MusicXML (with tab)</button>
-        <button type="button" id="btn-save-abc">ABC</button>
-        <button type="button" id="btn-save-mid">MIDI</button>
+        <button type="button" id="btn-save-cho" class="sheet-only">ChordPro</button>
+        <button type="button" id="btn-save-tab" class="notes-only">Tab as text</button>
+        <button type="button" id="btn-save-xml" class="notes-only">MusicXML (with tab)</button>
+        <button type="button" id="btn-save-abc" class="notes-only">ABC</button>
+        <button type="button" id="btn-save-mid" class="notes-only">MIDI</button>
         <button type="button" id="btn-print">Print</button>
       </div>
     </details>
   </div>
 
   <div class="chips" role="group" aria-label="Show">
-    <label class="chip"><input type="checkbox" id="chk-staff" checked><span>Notes</span></label>
-    <label class="chip"><input type="checkbox" id="chk-tab" checked><span>Tab</span></label>
-    <label class="chip"><input type="checkbox" id="chk-chords" checked><span>Chord names</span></label>
+    <label class="chip notes-only"><input type="checkbox" id="chk-staff" checked><span>Notes</span></label>
+    <label class="chip notes-only"><input type="checkbox" id="chk-tab" checked><span>Tab</span></label>
+    <label class="chip notes-only"><input type="checkbox" id="chk-chords" checked><span>Chord names</span></label>
     <label class="chip"><input type="checkbox" id="chk-boxes" checked><span>Chord shapes</span></label>
-    <label class="chip"><input type="checkbox" id="chk-letters"><span>Note letters</span></label>
-    <label class="chip"><input type="checkbox" id="chk-board" checked><span>Fretboard</span></label>
+    <label class="chip notes-only"><input type="checkbox" id="chk-letters"><span>Note letters</span></label>
+    <label class="chip notes-only"><input type="checkbox" id="chk-board" checked><span>Fretboard</span></label>
     <label class="chip"><input type="checkbox" id="chk-lefty"><span>Left-handed</span></label>
   </div>
 
@@ -144,7 +146,7 @@
     <fieldset class="settings">
       <legend>Instrument</legend>
       <label>Capo <select id="sel-capo"></select></label>
-      <label>Play near
+      <label class="notes-only">Play near
         <select id="sel-position">
           <option value="0">the nut (open strings)</option>
           <option value="3">fret 3</option>
@@ -158,7 +160,7 @@
     <fieldset class="settings">
       <legend>Key and pitch</legend>
       <label>Change key <select id="sel-transpose"></select></label>
-      <label>Octave
+      <label class="notes-only">Octave
         <select id="sel-octave">
           <option value="auto">best fit</option>
           <option value="2">2 higher</option><option value="1">1 higher</option>
@@ -166,9 +168,9 @@
           <option value="-1">1 lower</option><option value="-2">2 lower</option><option value="-3">3 lower</option>
         </select>
       </label>
-      <label>Key signature <select id="sel-key"></select></label>
+      <label class="notes-only">Key signature <select id="sel-key"></select></label>
     </fieldset>
-    <fieldset class="settings">
+    <fieldset class="settings notes-only">
       <legend>Rhythm</legend>
       <label>Time
         <select id="sel-time">
@@ -180,7 +182,7 @@
       <span class="nowrap"><button type="button" id="btn-half" title="Write every note twice as long">Notes ×2</button>
       <button type="button" id="btn-double" title="Write every note half as long">Notes ÷2</button></span>
     </fieldset>
-    <fieldset class="settings">
+    <fieldset class="settings notes-only">
       <legend>Chords</legend>
       <button type="button" id="btn-chords">Suggest chords</button>
       <button type="button" id="btn-nochords">Remove chords</button>
@@ -211,7 +213,7 @@
     <div id="board" class="board"></div>
     <p class="small legend noprint"><span class="key now"></span> chosen note <span class="key alt"></span> same note elsewhere <span class="key used"></span> used in this tune</p>
   </div>
-  <p class="small noprint hint">Tap a note to see it on the neck and change it. On a keyboard: ↑ ↓ pitch (Shift: octave), ← → move, <kbd>,</kbd> <kbd>.</kbd> shorter or longer, <kbd>R</kbd> rest, <kbd>Delete</kbd>.</p>
+  <p class="small noprint hint notes-only">Tap a note to see it on the neck and change it. On a keyboard: ↑ ↓ pitch (Shift: octave), ← → move, <kbd>,</kbd> <kbd>.</kbd> shorter or longer, <kbd>R</kbd> rest, <kbd>Delete</kbd>.</p>
 </section>
 
 <section class="about">
@@ -238,6 +240,7 @@
 <script src="js/match.js"></script>
 <script src="js/io.js"></script>
 <script src="js/render.js"></script>
+<script src="js/chordsheet.js"></script>
 <script src="data/chord-shapes.js"></script>
 <script src="data/tunes.js"></script>
 <script src="js/app.js"></script>

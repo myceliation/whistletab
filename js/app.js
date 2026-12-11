@@ -40,6 +40,8 @@
 
   function setScore(score, note, keepView) {
     stop();
+    state.sheet = null;
+    $('score-section').classList.remove('sheet-mode');
     delete score.barLens; delete score.warnings;
     state.source = score; state.semis = 0; state.selected = -1; state.version++; state.note = note || '';
     $('score-section').hidden = false;
@@ -55,6 +57,7 @@
   }
 
   function refresh() {
+    if (state.sheet) { drawSheet(); return; }
     if (!state.source) return;
     var opts = options();
     var s = M.transpose(state.source, state.semis);
@@ -92,6 +95,7 @@
   }
 
   function draw() {
+    if (state.sheet) { drawSheet(); return; }
     var v = state.view, opts = options();
     if (!v) return;
     $('score-title').textContent = (v.title || 'Untitled') + (v.composer ? ' (' + v.composer + ')' : '');
@@ -138,6 +142,56 @@
     mark('sel', state.selected);
     drawBoard(state.selected);
     showEditBar();
+  }
+
+  /* ---------- chord sheets (lyrics with chords) ---------- */
+
+  function openChordPro(text, note, keepView) {
+    stop();
+    var sheet = WT.chordsheet.parse(text);
+    if (!sheet.lines.length) throw new Error('nothing in it');
+    state.sheet = { src: sheet, key: WT.chordsheet.guessKey(sheet) };
+    state.source = state.view = null; state.semis = 0; state.selected = -1; state.note = note || '';
+    $('score-section').hidden = false;
+    $('score-section').classList.add('sheet-mode');
+    $('editbar').hidden = true;
+    drawSheet();
+    if (!keepView) $('score-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function drawSheet() {
+    var sh = state.sheet, opts = options(), src = sh.src;
+    var key = M.transpose({ key: sh.key, events: [] }, state.semis).key;
+    var view = WT.chordsheet.transpose(src, state.semis, key);
+    sh.view = view;
+    $('score-title').textContent = (src.title || 'Untitled') + (src.artist ? ' (' + src.artist + ')' : '');
+    var names = WT.chordsheet.chordList(view);
+    $('score-info').textContent = 'Chord sheet. ' + names.length + ' chords, key of ' + M.keyName(key) + (src.key ? '' : ' (a guess from the chords)') + '.' +
+      (opts.capo ? ' Capo on fret ' + opts.capo + ': the chord names show the shapes to finger.' : '');
+    var tr = $('sel-transpose'), n;
+    tr.textContent = '';
+    for (n = 6; n >= -6; n--) {
+      var k = M.transpose({ key: sh.key, events: [] }, n).key;
+      tr.appendChild(new Option(n === 0 ? 'no change (' + M.keyName(k) + ')' : (n > 0 ? 'up ' : 'down ') + Math.abs(n) + ' to ' + M.keyName(k), String(n)));
+    }
+    tr.value = String(state.semis);
+    var noteEl = $('score-note');
+    noteEl.textContent = state.note;
+    noteEl.hidden = !state.note;
+    var boxes = $('chord-boxes');
+    boxes.textContent = '';
+    var shapeName = {};
+    names.forEach(function (name) {
+      var cs = WT.tab.chordShapes(name, opts, 1);
+      shapeName[name] = opts.capo ? cs.shapeName : name;
+      if (!$('chk-boxes').checked || !cs.shapes.length || boxes.children.length >= 40) return;
+      var fig = make('figure');
+      fig.appendChild(WT.render.chordBox(opts.capo ? cs.shapeName : name, cs.shapes[0], { lefty: $('chk-lefty').checked }));
+      if (opts.capo) fig.appendChild(make('figcaption', '', 'sounds ' + name));
+      boxes.appendChild(fig);
+    });
+    WT.chordsheet.render($('score'), view, { shape: function (c) { return shapeName[c] || c; } });
+    $('board-wrap').hidden = true;
   }
 
   function mark(cls, ev) {
@@ -203,7 +257,7 @@
     refresh();
   }
   function onKey(e) {
-    if (!state.source) return;
+    if (!state.source || state.sheet) return;
     var n = state.source.events.length, k = e.key, used = true;
     if (k === 'ArrowRight') select(Math.min(n - 1, state.selected + 1));
     else if (k === 'ArrowLeft') select(Math.max(0, state.selected - 1));
@@ -247,6 +301,7 @@
   }
   function play() {
     if (player) { stop(); return; }
+    if (state.sheet) return;
     var v = state.view;
     if (!v || !v.events.length) return;
     var ctx = getAudio(), written = options().instrument.written;
@@ -554,6 +609,7 @@
           WT.io.unzipMxl(reader.result).then(function (xml) { openXml(xml); }).catch(function (e) { fileMessage('Could not read that file: ' + e.message + '.'); });
         } else if (binary) openMidi(reader.result);
         else if (/^\s*(<\?xml|<!DOCTYPE|<score-)/.test(reader.result)) openXml(reader.result);
+        else if (/\.(cho|chopro|chordpro|crd)$/.test(name) || WT.chordsheet.looks(reader.result)) { $('part-wrap').hidden = true; lastFile = null; openChordPro(reader.result, 'Read as a chord sheet.'); }
         else openAbcText(reader.result, file.name);
       } catch (e) { fileMessage('Could not read that file: ' + e.message + '.'); }
     };
@@ -651,7 +707,17 @@
       catch (e) { fileMessage('Could not read that part: ' + e.message + '.'); }
     });
     $('btn-abc').addEventListener('click', function () {
-      try { fileMessage(''); openAbcText($('abc-text').value, ''); } catch (e) { fileMessage('Could not read that: ' + e.message + '.'); }
+      var text = $('abc-text').value;
+      try {
+        fileMessage('');
+        if (WT.chordsheet.looks(text)) openChordPro(text, 'Read as a chord sheet.');
+        else openAbcText(text, '');
+      } catch (e) { fileMessage('Could not read that: ' + e.message + '.'); }
+    });
+    $('btn-save-cho').addEventListener('click', function () {
+      if (!state.sheet) return;
+      var name = (state.sheet.src.title || 'song').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'song';
+      download(name + '.cho', WT.chordsheet.write(state.sheet.view), 'text/plain;charset=utf-8');
     });
     $('file-tunes').addEventListener('change', function () {
       var f = this.files[0]; this.value = '';
@@ -735,7 +801,7 @@
   }
 
   WT.app = { state: state, index: index, setScore: setScore, refresh: refresh, heard: heard, demo: demo, openAbcText: openAbcText,
-    openXml: openXml, openMidi: openMidi, showTunes: showTunes, $: $, make: make };
+    openXml: openXml, openMidi: openMidi, openChordPro: openChordPro, showTunes: showTunes, $: $, make: make };
   /* A personal songbook library is served at library/ by tools/serve.py on this computer only. */
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
     var lib = document.createElement('script');
