@@ -189,6 +189,29 @@
     return kids(list, 'score-part').map(function (sp) { return txt(kid(sp, 'part-name')); });
   }
 
+  /* The part most likely to hold the tune: named voice/vocal/melody/lead first; otherwise the part
+     whose first staff has the most single notes, highest on average (piano parts are chords and low). */
+  function bestPart(xmlText) {
+    var names = listParts(xmlText);
+    if (names.length < 2) return 0;
+    var best = 0, bestScore = -Infinity;
+    names.forEach(function (n, i) {
+      var s;
+      try { s = parseMusicXML(xmlText, { part: i }); } catch (e) { return; }
+      var notes = s.events.filter(function (e) { return e.pitches && e.pitches.length; });
+      if (!notes.length) return;
+      var avg = notes.reduce(function (a, e) { return a + Math.max.apply(null, e.pitches); }, 0) / notes.length;
+      var chordy = notes.filter(function (e) { return e.pitches.length > 1; }).length / notes.length;
+      var score = Math.min(notes.length, 400) / 4 + (avg - 60) - 150 * chordy;
+      var same = names.filter(function (m) { return m === n; }).length;   // Audiveris calls every one-staff part "Voice"
+      if (same === 1 && /voice|vocal|melody|lead|sing|soprano|recorder|flute/i.test(n || '')) score += 1000;
+      if (/piano|bass|drum|perc|accomp|tab/i.test(n || '')) score -= 200;
+      if (i === 0) score += 10;
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return best;
+  }
+
   function chordSymbol(h) {
     var r = kid(h, 'root');
     if (!r) return '';
@@ -637,7 +660,7 @@
   }
 
   WT.io = {
-    parseMusicXML: parseMusicXML, listParts: listParts, unzipMxl: unzipMxl,
+    parseMusicXML: parseMusicXML, listParts: listParts, bestPart: bestPart, unzipMxl: unzipMxl,
     toMusicXML: toMusicXML, parseMidi: parseMidi, listMidiTracks: listMidiTracks, toMidi: toMidi
   };
 })(typeof window !== 'undefined' ? window : globalThis);

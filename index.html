@@ -21,7 +21,7 @@
   <ul>
     <li><b>Whistle → notes</b><span>Hum, sing or whistle into the microphone. It writes what you did.</span></li>
     <li><b>Name that tune</b><span>Whistle a few bars. It guesses which tune it is, in any key.</span></li>
-    <li><b>Sheet music → tab</b><span>MusicXML, MIDI or ABC files become tab you can play.</span></li>
+    <li><b>Sheet music → tab</b><span>MusicXML, MIDI or ABC files become tab you can play. Text tab from tab websites becomes notes.</span></li>
     <li><b>Chords</b><span>Chord names and finger shapes. It can suggest chords when there are none.</span></li>
     <li><b>Chord sheets</b><span>Open lyrics with chords (ChordPro or plain text). Change key, add a capo, see the shapes.</span></li>
     <li><b>14 instruments</b><span>Guitar in 6 tunings, bass, ukulele, mandolin, banjo. Capo. Left-handed.</span></li>
@@ -33,7 +33,7 @@
   <p class="step">Start here: where is the music coming from?</p>
   <div class="srcbtns" id="srcbtns">
     <button type="button" data-panel="panel-whistle" class="on"><span class="ico" aria-hidden="true">♪</span><b>Whistle or hum</b><small>use the microphone</small></button>
-    <button type="button" data-panel="panel-file"><span class="ico" aria-hidden="true">▤</span><b>Open sheet music</b><small>a file or pasted ABC</small></button>
+    <button type="button" data-panel="panel-file"><span class="ico" aria-hidden="true">▤</span><b>Open sheet music</b><small>a file, or paste ABC or tab</small></button>
     <button type="button" data-panel="panel-list"><span class="ico" aria-hidden="true">☰</span><b>Pick a tune</b><small><span id="tune-count-btn">42</span> tunes to try</small></button>
   </div>
 </nav>
@@ -92,7 +92,7 @@
     <label id="part-wrap" hidden>Part <select id="sel-part"></select></label>
   </div>
   <details class="paste">
-    <summary>Or paste ABC or a chord sheet</summary>
+    <summary>Or paste ABC, text tab or a chord sheet</summary>
     <textarea id="abc-text" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="X:1&#10;T:My tune&#10;M:4/4&#10;L:1/8&#10;K:G&#10;D2 | G4 B2 G2 | ..."></textarea>
     <div class="controls"><button type="button" id="btn-abc">Show it</button></div>
   </details>
@@ -241,6 +241,7 @@
 <script src="js/io.js"></script>
 <script src="js/render.js"></script>
 <script src="js/chordsheet.js"></script>
+<script src="js/tabtext.js"></script>
 <script src="data/chord-shapes.js"></script>
 <script src="data/tunes.js"></script>
 <script src="js/app.js"></script>

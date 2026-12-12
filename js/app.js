@@ -564,7 +564,7 @@
   }
   function openXml(xml, part) {
     var parts = WT.io.listParts(xml);
-    if (part === undefined) { fillParts(parts); part = 0; }
+    if (part === undefined) { fillParts(parts); part = WT.io.bestPart(xml); $('sel-part').value = String(part); }
     var score = WT.io.parseMusicXML(xml, { part: part });
     if (!score.events.length) throw new Error('no notes found in that part');
     lastFile = { kind: 'xml', data: xml };
@@ -585,6 +585,14 @@
     if (!score.events.length) throw new Error('no notes found in that track');
     lastFile = { kind: 'midi', data: buf };
     setScore(score, 'Read from a MIDI file. MIDI holds no note spelling, so check the key signature.');
+  }
+  function openTabText(text, name) {
+    var score = WT.tabtext.parse(text);
+    if (!score.title && name) score.title = name.replace(/\.[^.]+$/, '');
+    $('part-wrap').hidden = true; lastFile = null;
+    var sel = $('sel-instr');
+    if (score.instrument && sel.querySelector('option[value="' + score.instrument + '"]')) sel.value = score.instrument;
+    setScore(score, 'Read from text tab. Text tab does not say how long each note is, so the rhythm is a guess from the spacing.');
   }
   function openAbcText(text, name) {
     var tunes = WT.abc.splitTunebook(text);
@@ -609,6 +617,7 @@
           WT.io.unzipMxl(reader.result).then(function (xml) { openXml(xml); }).catch(function (e) { fileMessage('Could not read that file: ' + e.message + '.'); });
         } else if (binary) openMidi(reader.result);
         else if (/^\s*(<\?xml|<!DOCTYPE|<score-)/.test(reader.result)) openXml(reader.result);
+        else if (!/\.abc$/.test(name) && WT.tabtext.looks(reader.result)) openTabText(reader.result, file.name);
         else if (/\.(cho|chopro|chordpro|crd)$/.test(name) || WT.chordsheet.looks(reader.result)) { $('part-wrap').hidden = true; lastFile = null; openChordPro(reader.result, 'Read as a chord sheet.'); }
         else openAbcText(reader.result, file.name);
       } catch (e) { fileMessage('Could not read that file: ' + e.message + '.'); }
@@ -710,7 +719,8 @@
       var text = $('abc-text').value;
       try {
         fileMessage('');
-        if (WT.chordsheet.looks(text)) openChordPro(text, 'Read as a chord sheet.');
+        if (WT.tabtext.looks(text)) openTabText(text);
+        else if (WT.chordsheet.looks(text)) openChordPro(text, 'Read as a chord sheet.');
         else openAbcText(text, '');
       } catch (e) { fileMessage('Could not read that: ' + e.message + '.'); }
     });
