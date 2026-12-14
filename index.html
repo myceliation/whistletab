@@ -8,6 +8,8 @@
 <meta name="description" content="Whistle or hum a tune, or open sheet music, and get the notes, guitar tab and chords. Runs in the browser. Nothing is uploaded.">
 <meta name="theme-color" content="#1a1a1a">
 <link rel="stylesheet" href="css/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
 </head>
 <body class="notranslate">
 
@@ -26,6 +28,7 @@
     <li><b>Chord sheets</b><span>Open lyrics with chords (ChordPro or plain text). Change key, add a capo, see the shapes.</span></li>
     <li><b>14 instruments</b><span>Guitar in 6 tunings, bass, ukulele, mandolin, banjo. Capo. Left-handed.</span></li>
     <li><b>Save and print</b><span>Tab as text, MusicXML, MIDI, ABC, or print it.</span></li>
+    <li><b><a href="player.html">Scroll in time</a></b><span>Open your text tabs in the player. It scrolls them at the tune's tempo, or at a steady speed. On a phone, install it as an app from the browser menu.</span></li>
   </ul>
 </section>
 
@@ -245,5 +248,6 @@
 <script src="data/chord-shapes.js"></script>
 <script src="data/tunes.js"></script>
 <script src="js/app.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
 </body>
 </html>

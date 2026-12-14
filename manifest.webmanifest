@@ -1,0 +1,19 @@
+{
+  "name": "WhistleTab",
+  "short_name": "WhistleTab",
+  "description": "Scroll your tabs in time with the tune, and turn whistling or sheet music into tab.",
+  "start_url": "player.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scrolling player", "url": "player.html" },
+    { "name": "Whistle or open music", "url": "index.html" }
+  ]
+}

@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>WhistleTab player</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#111; --fg:#e8e8e8; --dim:#8a8a8a; --bar:#1c1c1c; --line:#2c2c2c; --now:#20303f; --mark:#e0a030; --btn:#2a2a2a; }
+  body.light { --bg:#fff; --fg:#111; --dim:#666; --bar:#f2f2f2; --line:#ddd; --now:#fff2c8; --mark:#c0392b; --btn:#e4e4e4; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--bar); border-bottom:1px solid var(--line); padding:6px 8px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .row + .row { margin-top:6px; }
+  select, button, input[type=number], input[type=search] { font:inherit; font-size:16px; color:var(--fg); background:var(--btn); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  select { flex:1; min-width:0; }
+  input[type=search] { flex:1; min-width:0; }
+  input[type=number] { width:5.2em; padding:8px 6px; }
+  button { min-width:44px; }
+  button.on { outline:2px solid var(--mark); }
+  #play { min-width:76px; font-weight:600; }
+  label { font-size:14px; color:var(--dim); display:flex; align-items:center; gap:6px; }
+  input[type=range] { width:120px; }
+  .val { color:var(--fg); min-width:3.5em; font-variant-numeric:tabular-nums; }
+  #info { font-size:13px; color:var(--dim); margin-top:4px; }
+  body.playing #more { display:none; }
+  main { padding:8px 8px 70vh; }
+  pre { margin:0; font-family:ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", monospace; line-height:1.25; white-space:pre; }
+  .text pre { color:var(--dim); white-space:pre-wrap; }
+  .tab { padding:4px 0; border-radius:6px; }
+  .tab.now { background:var(--now); }
+  .gap { height:.6em; }
+  #mark { position:fixed; left:0; right:0; height:0; border-top:2px dashed var(--mark); opacity:.6; pointer-events:none; z-index:4; }
+  #count { position:fixed; inset:0; display:none; align-items:center; justify-content:center; font-size:30vw; font-weight:700; color:var(--mark); pointer-events:none; z-index:6; }
+  #empty { color:var(--dim); line-height:1.5; max-width:34em; }
+  #paste { display:none; margin-top:6px; }
+  #paste textarea { width:100%; height:9em; font:13px ui-monospace, monospace; background:var(--btn); color:var(--fg); border:1px solid var(--line); border-radius:8px; }
+  #measure { position:absolute; visibility:hidden; white-space:pre; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <select id="song" aria-label="Song"></select>
+    <button id="play" aria-label="Play or pause">Play</button>
+  </div>
+  <div id="more">
+    <div class="row">
+      <input id="find" type="search" placeholder="Find a song" aria-label="Find a song">
+      <button id="open" title="Open tab files (.txt) from this device">Open</button>
+      <button id="pasteBtn" title="Paste a tab">Paste</button>
+      <input id="files" type="file" accept=".txt,.md,.cho,.tab,text/plain" multiple hidden>
+    </div>
+    <div id="paste">
+      <textarea id="pasteText" placeholder="Paste a text tab here (e|---0---| lines)"></textarea>
+      <div class="row"><button id="pasteAdd">Add</button><button id="pasteCancel">Cancel</button></div>
+    </div>
+    <div class="row">
+      <button id="mode" title="Scroll in time with the tune, or at a steady speed">In time</button>
+      <label id="speedBox">Speed <input id="speed" type="range" min="50" max="150" step="5"><span class="val" id="speedVal"></span></label>
+      <label id="pxBox">Scroll <input id="px" type="range" min="5" max="120" step="1"><span class="val" id="pxVal"></span></label>
+    </div>
+    <div class="row" id="tempoRow">
+      <label>Beats a minute <input id="bpm" type="number" min="20" max="320" step="1"></label>
+      <label>Beats a bar <input id="beats" type="number" min="1" max="16" step="1"></label>
+    </div>
+    <div class="row">
+      <button id="countin" title="One bar of clicks before it starts">Count-in</button>
+      <button id="click" title="Click on every beat">Click</button>
+      <button id="smaller" aria-label="Smaller text">A−</button>
+      <button id="bigger" aria-label="Bigger text">A+</button>
+      <button id="top" title="Back to the start">Start</button>
+      <button id="theme" title="Light or dark">◐</button>
+      <button id="forget" title="Remove the songs you opened from this device">Forget</button>
+    </div>
+    <div id="info"></div>
+  </div>
+</header>
+<div id="mark"></div>
+<div id="count"></div>
+<main id="sheet"></main>
+<pre id="measure">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM</pre>
+<script>
+'use strict';
+/* WhistleTab player. Scrolls a text tab in time with the tune.
+   The same file is the website's player (songs opened from the device) and a player with songs
+   built in (BUILT_IN below), made by an export script. Lines are cut at bar lines to fit the
+   screen; the rows under a tab (note, length, words) are cut at the same notes. */
+const BUILT_IN = /*DATA*/null;
+const $ = id => document.getElementById(id);
+
+// ---------- settings ----------
+let store = {};
+try { store = JSON.parse(localStorage.getItem('wtPlayer') || '{}'); } catch (e) {}
+const set = Object.assign({ key: '', speed: 100, px: 30, mode: 'time', countin: true, click: false, font: 15,
+                            light: false, tempo: {} }, store);
+const save = () => { try { localStorage.setItem('wtPlayer', JSON.stringify(set)); } catch (e) {} };
+
+// ---------- songs opened from the device: kept in this browser (IndexedDB) ----------
+const DB = {
+  open() {
+    return new Promise((ok, no) => {
+      try {
+        const r = indexedDB.open('wtPlayer', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'key' });
+        r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+      } catch (e) { no(e); }
+    });
+  },
+  async all() { try { const d = await DB.open(); return await new Promise(ok => { const q = d.transaction('songs').objectStore('songs').getAll(); q.onsuccess = () => ok(q.result || []); q.onerror = () => ok([]); }); } catch (e) { return []; } },
+  async put(list) { try { const d = await DB.open(); const tx = d.transaction('songs', 'readwrite'); list.forEach(s => tx.objectStore('songs').put(s)); await new Promise(ok => { tx.oncomplete = ok; tx.onerror = ok; }); } catch (e) {} },
+  async clear() { try { const d = await DB.open(); const tx = d.transaction('songs', 'readwrite'); tx.objectStore('songs').clear(); await new Promise(ok => { tx.oncomplete = ok; }); } catch (e) {} }
+};
+
+// ---------- reading a text tab ----------
+const LABEL = /^\s*([A-Ga-g][#b]?)\s*\|/;
+function isString(l) {
+  const m = LABEL.exec(l);
+  const body = m ? l.slice(m[0].length) : l.trim();
+  if (!/^[-0-9|hpbrx\/\\~().*<>=^ sStTvHPBRLlX]+$/.test(body.trimEnd())) return false;
+  const dashes = (body.match(/-/g) || []).length;
+  return dashes >= 4 && (m || (body.match(/\|/g) || []).length >= 2);
+}
+
+function meta(text) {
+  // "4/4 time, about 120 beats a minute" or "4/4, 120 beats a minute." (WhistleTab's text tab)
+  const m = /(\d+)\/(\d+)(?: time)?,\s*(?:about )?(\d+(?:\.\d+)?) beats a minute/.exec(text);
+  return m ? { beats: +m[1], bpm: +m[3], meter: m[1] + '/' + m[2] } : null;
+}
+
+function expandRepeats(lines) {      // sections marked "play N times in a row" are written out N times
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    const m = /^\[(.*)\]\s+play (\d+) times in a row/.exec(lines[i]);
+    if (!m) { out.push(lines[i++]); continue; }
+    let j = i + 1; while (j < lines.length && !lines[j].startsWith('[')) j++;
+    for (let k = 0; k < +m[2]; k++) out.push('[' + m[1] + ']  (' + (k + 1) + ' of ' + m[2] + ')', ...lines.slice(i + 1, j));
+    i = j;
+  }
+  return out;
+}
+
+function blocks(lines) {             // text pieces and tab pieces (string lines + the rows under them)
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    if (isString(lines[i])) {
+      let j = i; while (j < lines.length && isString(lines[j])) j++;
+      while (j < lines.length && lines[j].trim() && !isString(lines[j]) && !lines[j].startsWith('[') && j - i < 16) j++;
+      const piece = lines.slice(i, j);
+      // a row right above the strings (chord names, marks) belongs to the tab
+      const last = out[out.length - 1];
+      if (last && last.k === 'text' && i > 0 && lines[i - 1].trim() && !lines[i - 1].startsWith('[') &&
+          /\S\s{2,}\S/.test(lines[i - 1])) {
+        piece.unshift(last.l.pop());
+        if (!last.l.length) out.pop();
+      }
+      out.push({ k: 'tab', l: piece }); i = j;
+    } else {
+      const last = out[out.length - 1];
+      if (last && last.k === 'text') last.l.push(lines[i]); else out.push({ k: 'text', l: [lines[i]] });
+      i++;
+    }
+  }
+  return out;
+}
+
+function cutTab(rows, width) {       // cut at bar lines so every line fits; returns [{lines, bars}]
+  const strings = rows.filter(isString);
+  const lastString = rows.length - 1 - [...rows].reverse().findIndex(isString);
+  const under = rows.slice(lastString + 1);
+  const first = strings[0];
+  const lab = first.indexOf('|') + 1;
+  const room = Math.max(8, width - lab);
+  const ends = []; for (let k = lab; k < first.length; k++) if (first[k] === '|') ends.push(k + 1);
+  const dash = []; for (let k = lab; k < first.length; k++) if (strings.every(r => k >= r.length || r[k] === '-' || r[k] === '|')) dash.push(k);
+  const pieces = [];
+  for (let s = lab; s < first.length;) {
+    const fit = ends.filter(e => e > s && e <= s + room);
+    let e = fit.length ? fit[fit.length - 1] : (dash.filter(k => k > s && k <= s + room).pop() || s + room);
+    pieces.push([s, e]); s = e;
+  }
+  const longest = Math.max(...rows.map(r => r.length)) + 4;
+  if (pieces.length) pieces[pieces.length - 1][1] = Math.max(pieces[pieces.length - 1][1], longest);
+  // rows under the tab may sit a column or two off their frets: cut them at the same notes
+  const frets = new Set(); strings.forEach(r => [...r].forEach((c, k) => { if (/\d/.test(c)) frets.add(k); }));
+  let shift = 0, best = -1;
+  if (under.length) for (const d of [0, -1, 1, -2, 2, -3, 3]) {
+    let n = 0; [...under[0]].forEach((c, k) => { if (c.trim() && frets.has(k - d)) n++; });
+    if (n > best) { best = n; shift = d; }
+  }
+  return pieces.map(([s, e]) => {
+    const seg = strings.length ? strings[0].slice(s, e) : '';
+    const bars = (seg.match(/\|/g) || []).length;
+    return { bars: Math.max(1, bars), lines: rows.map(r => isString(r)
+      ? (r.slice(0, lab) + r.slice(s, e)).trimEnd()
+      : (' '.repeat(lab) + r.slice(Math.max(0, s + shift), Math.max(0, e + shift))).trimEnd()) };
+  });
+}
+
+function wrapText(lines, width) {
+  const out = [];
+  lines.forEach(l => {
+    if (l.length <= width) { out.push(l); return; }
+    if (!/\s/.test(l.trim())) { out.push(l.slice(0, width)); return; }
+    let cur = '';
+    l.split(/(\s+)/).forEach(w => {
+      if ((cur + w).length > width && cur.trim()) { out.push(cur.trimEnd()); cur = '  ' + w.trimStart(); }
+      else cur += w;
+    });
+    if (cur.trim()) out.push(cur.trimEnd());
+  });
+  return out;
+}
+
+function layout(text, width) {
+  const parts = [];
+  blocks(expandRepeats(text.replace(/\r/g, '').split('\n'))).forEach(b => {
+    if (b.k === 'text') parts.push({ k: 'text', l: wrapText(b.l, width) });
+    else cutTab(b.l, width).forEach(p => parts.push({ k: 'tab', l: p.lines, bars: p.bars }));
+  });
+  return parts;
+}
+
+// ---------- the song list ----------
+let songs = [];                       // {key, title, text, builtin}
+function titleOf(name, text) {
+  const first = (text.split('\n').find(l => l.trim()) || '').trim();
+  return name ? name.replace(/\.(txt|md|cho|tab)$/i, '') : first.slice(0, 60) || 'Pasted tab';
+}
+
+async function loadLibrary() {
+  songs = (BUILT_IN || []).map(s => ({ key: 'b:' + s.n, title: s.n + ' ' + s.title, text: s.text, builtin: true }));
+  const mine = await DB.all();
+  mine.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+  songs = songs.concat(mine);
+  fillList();
+}
+
+function fillList() {
+  const q = $('find').value.trim().toLowerCase();
+  const sel = $('song'); sel.innerHTML = '';
+  const shown = songs.filter(s => !q || s.title.toLowerCase().includes(q));
+  shown.forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.title; sel.appendChild(o); });
+  if (!shown.length) { const o = document.createElement('option'); o.textContent = songs.length ? 'No song matches' : 'No songs yet'; sel.appendChild(o); }
+  const pick = shown.find(s => s.key === set.key) || shown[0];
+  if (pick) { sel.value = pick.key; if (!song || song.key !== pick.key) load(pick.key); }
+  else if (!songs.length) showEmpty();
+}
+
+async function addFiles(list) {
+  const add = [];
+  for (const f of list) {
+    const text = await f.text();
+    if (!blocks(text.replace(/\r/g, '').split('\n')).some(b => b.k === 'tab')) continue;
+    add.push({ key: 'f:' + f.name + ':' + text.length, title: titleOf(f.name, text), text });
+  }
+  await DB.put(add);
+  const keys = new Set(add.map(s => s.key));
+  songs = songs.filter(s => !keys.has(s.key)).concat(add);
+  if (add.length) set.key = add[0].key;
+  fillList();
+  $('info').textContent = add.length + ' song(s) added' + (list.length > add.length ? '; ' + (list.length - add.length) + ' file(s) had no tab in them' : '');
+}
+
+function showEmpty() {
+  song = null; pieces = [];
+  $('sheet').innerHTML = '<p id="empty">Open text tabs from this device (Open), or paste one (Paste). ' +
+    'Songs you open stay here for next time. Tabs saved from WhistleTab and from tab websites both work. ' +
+    'Press Play to scroll in time: it uses the tempo written in the tab, or the beats a minute you type in.</p>';
+  showMode();
+}
+
+// ---------- showing and playing ----------
+let song = null, pieces = [], playing = false, t = 0, last = 0, lastBeat = null, ac = null, lock = null, scrollY = 0;
+const READ = () => Math.round(window.innerHeight * 0.3);   // where the line being played sits
+const esc = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function charsWide() {
+  $('measure').style.fontSize = set.font + 'px';
+  const cw = $('measure').getBoundingClientRect().width / 50;
+  return Math.max(24, Math.floor(($('sheet').clientWidth - 16) / cw));
+}
+
+function tempo() {                    // {bpm, beats} written in the tab, or typed in for this song
+  const own = song && set.tempo[song.key];
+  const m = song && meta(song.text);
+  if (own) return { bpm: own.bpm, beats: own.beats, meter: own.beats + ' beats a bar', typed: true };
+  return m;
+}
+
+function render(keepTime) {
+  if (!song) return;
+  const width = charsWide();
+  const parts = layout(song.text, width);
+  $('sheet').innerHTML = parts.map(p => p.k === 'text'
+    ? '<div class="text"><pre>' + esc(p.l.join('\n')) + '</pre></div>'
+    : '<div class="tab" data-bars="' + p.bars + '"><pre>' + esc(p.l.join('\n')) + '</pre></div><div class="gap"></div>').join('');
+  document.querySelectorAll('pre').forEach(p => p.style.fontSize = set.font + 'px');
+  const tp = tempo();
+  let start = 0;
+  pieces = [...document.querySelectorAll('.tab')].map(el => {
+    const dur = tp ? (+el.dataset.bars) * tp.beats * 60 / tp.bpm : 0;
+    const p = { el, start, dur }; start += dur; return p;
+  });
+  measure();
+  if (keepTime && tp) window.scrollTo(0, yAt(t) - READ());
+}
+
+function load(key) {
+  stop();
+  song = songs.find(s => s.key === key) || null;
+  if (!song) return showEmpty();
+  set.key = key; save();
+  t = 0; render(false); window.scrollTo(0, 0); showMode();
+}
+
+function measure() {                  // positions on the page
+  const top = el => el.getBoundingClientRect().top + window.scrollY;
+  pieces.forEach((p, k) => {
+    p.top = top(p.el);
+    p.next = k + 1 < pieces.length ? top(pieces[k + 1].el) : p.top + p.el.offsetHeight;
+  });
+}
+
+function yAt(time) {
+  if (!pieces.length) return 0;
+  if (time <= 0) return pieces[0].top;
+  for (const p of pieces) if (time < p.start + p.dur) return p.top + (time - p.start) / p.dur * (p.next - p.top);
+  return pieces[pieces.length - 1].next;
+}
+
+function timeAt(y) {
+  for (const p of pieces) if (y < p.next) return y <= p.top ? p.start : p.start + (y - p.top) / (p.next - p.top) * p.dur;
+  return pieces.length ? pieces[pieces.length - 1].start + pieces[pieces.length - 1].dur : 0;
+}
+
+function beep(accent) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = accent ? 1500 : 1000;
+  g.gain.setValueAtTime(0.25, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.06);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.07);
+}
+
+function inTime() { return set.mode === 'time' && !!tempo(); }
+
+function frame() {
+  if (!playing) return;
+  const now = performance.now();      // follow the real clock, so a slow frame catches up
+  const dt = Math.max(0, now - last) / 1000; last = now;
+  if (inTime()) {
+    const tp = tempo();
+    t += dt * set.speed / 100;
+    const beatLen = 60 / tp.bpm;
+    const b = Math.floor(t / beatLen + 1e-6);
+    if (b !== lastBeat) {
+      lastBeat = b;
+      if (t < 0) { beep(b === -tp.beats); $('count').textContent = b + tp.beats + 1; $('count').style.display = 'flex'; }
+      else { $('count').style.display = 'none'; if (set.click) beep(((b % tp.beats) + tp.beats) % tp.beats === 0); }
+    }
+    scrollY = yAt(t) - READ();
+    let cur = null;
+    for (const p of pieces) if (t >= p.start && t < p.start + p.dur) cur = p;
+    pieces.forEach(p => p.el.classList.toggle('now', p === cur));
+    if (pieces.length && t >= pieces[pieces.length - 1].start + pieces[pieces.length - 1].dur) { stop(); return; }
+  } else {
+    scrollY += Math.min(dt, 0.5) * set.px * set.font / 15;
+    if (scrollY >= document.documentElement.scrollHeight - window.innerHeight) { stop(); return; }
+  }
+  window.scrollTo(0, Math.max(0, scrollY));
+  requestAnimationFrame(frame);
+}
+
+function start() {
+  if (playing || !song) return;
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; }
+  try { navigator.wakeLock.request('screen').then(l => { lock = l; }, () => {}); } catch (e) {}
+  measure();
+  scrollY = window.scrollY;
+  if (inTime()) {
+    t = timeAt(window.scrollY + READ());
+    if (set.countin) t -= tempo().beats * 60 / tempo().bpm;
+    lastBeat = null;
+  }
+  playing = true; document.body.classList.add('playing'); $('play').textContent = 'Pause';
+  last = performance.now(); requestAnimationFrame(frame);
+}
+
+function stop() {
+  playing = false; document.body.classList.remove('playing'); $('play').textContent = 'Play';
+  $('count').style.display = 'none';
+  if (lock) { lock.release().catch(() => {}); lock = null; }
+}
+
+function showMode() {
+  const tp = tempo();
+  const timed = set.mode === 'time';
+  $('mode').textContent = timed ? 'In time' : 'Steady';
+  $('speedBox').style.display = timed ? '' : 'none';
+  $('pxBox').style.display = timed ? 'none' : '';
+  $('tempoRow').style.display = timed && song ? '' : 'none';
+  $('countin').style.display = $('click').style.display = timed ? '' : 'none';
+  $('speed').value = set.speed; $('speedVal').textContent = set.speed + '%';
+  $('px').value = set.px; $('pxVal').textContent = set.px;
+  $('countin').classList.toggle('on', set.countin);
+  $('click').classList.toggle('on', set.click);
+  $('forget').style.display = songs.some(s => !s.builtin) ? '' : 'none';
+  document.body.classList.toggle('light', set.light);
+  $('mark').style.top = READ() + 'px';
+  if (song) {
+    $('bpm').value = tp ? tp.bpm : ''; $('beats').value = tp ? tp.beats : '';
+    const bars = pieces.reduce((a, p) => a + (+p.el.dataset.bars || 0), 0);
+    const secs = pieces.length ? pieces[pieces.length - 1].start + pieces[pieces.length - 1].dur : 0;
+    $('info').textContent = !timed ? 'Steady scroll' : tp
+      ? (tp.typed ? 'Your tempo: ' : (tp.meter || '') + ', ') + tp.bpm + ' beats a minute, ' + bars + ' bars, about ' +
+        Math.round(secs * 100 / set.speed / 60 * 10) / 10 + ' min at ' + set.speed + '%'
+      : 'No tempo in this tab: type the beats a minute and beats a bar to scroll in time, or use Steady.';
+  }
+  save();
+}
+
+function setTempo() {
+  const bpm = +$('bpm').value, beats = +$('beats').value;
+  if (!song) return;
+  if (bpm >= 20 && beats >= 1) set.tempo[song.key] = { bpm, beats }; else delete set.tempo[song.key];
+  render(false); showMode();
+}
+
+$('song').onchange = e => load(e.target.value);
+$('find').oninput = () => fillList();
+$('play').onclick = () => playing ? stop() : start();
+$('open').onclick = () => $('files').click();
+$('files').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('pasteBtn').onclick = () => { $('paste').style.display = 'block'; $('pasteText').focus(); };
+$('pasteCancel').onclick = () => { $('paste').style.display = 'none'; };
+$('pasteAdd').onclick = () => {
+  const text = $('pasteText').value;
+  if (!text.trim()) return;
+  addFiles([{ name: '', text: async () => text }]).then(() => { $('pasteText').value = ''; $('paste').style.display = 'none'; });
+};
+$('mode').onclick = () => { set.mode = set.mode === 'time' ? 'steady' : 'time'; showMode(); };
+$('speed').oninput = e => { set.speed = +e.target.value; showMode(); };
+$('px').oninput = e => { set.px = +e.target.value; showMode(); };
+$('bpm').onchange = setTempo; $('beats').onchange = setTempo;
+$('countin').onclick = () => { set.countin = !set.countin; showMode(); };
+$('click').onclick = () => { set.click = !set.click; showMode(); };
+$('smaller').onclick = () => { set.font = Math.max(9, set.font - 1); render(true); showMode(); };
+$('bigger').onclick = () => { set.font = Math.min(30, set.font + 1); render(true); showMode(); };
+$('top').onclick = () => { stop(); t = 0; window.scrollTo(0, 0); };
+$('theme').onclick = () => { set.light = !set.light; showMode(); };
+$('forget').onclick = async () => {
+  if (!confirm('Remove the songs you opened from this device? Built-in songs stay.')) return;
+  await DB.clear(); songs = songs.filter(s => s.builtin); song = null; fillList(); if (!songs.length) showEmpty();
+};
+$('sheet').onclick = () => playing ? stop() : null;            // tap the music to pause
+document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); playing ? stop() : start(); } });
+document.addEventListener('visibilitychange', () => {
+  if (playing && document.visibilityState === 'visible') { try { navigator.wakeLock.request('screen').then(l => { lock = l; }, () => {}); } catch (e) {} }
+});
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!playing) render(true); $('mark').style.top = READ() + 'px'; }, 150); });
+
+// works offline once opened (only on a web address; a file opened from the phone needs nothing)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+loadLibrary().then(() => { if (!songs.length) showEmpty(); });
+</script>
+</body>
+</html>
