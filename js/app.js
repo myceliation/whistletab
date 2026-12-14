@@ -94,6 +94,16 @@
     }
   }
 
+  /* A chord box you can tap: it opens the pop-up with every way to play the chord. */
+  function chordFigure(name) {
+    var fig = make('figure');
+    fig.setAttribute('data-chord', name);
+    fig.tabIndex = 0;
+    fig.setAttribute('role', 'button');
+    fig.setAttribute('aria-label', name + ' chord. Open all the ways to play it.');
+    return fig;
+  }
+
   function draw() {
     if (state.sheet) { drawSheet(); return; }
     var v = state.view, opts = options();
@@ -126,7 +136,7 @@
       WT.chords.listChords(v).slice(0, 24).forEach(function (name) {
         var cs = WT.tab.chordShapes(name, opts, 1);
         if (!cs.shapes.length) return;
-        var fig = make('figure');
+        var fig = chordFigure(name);
         fig.appendChild(WT.render.chordBox(name, cs.shapes[0], { lefty: $('chk-lefty').checked }));
         if (opts.capo) fig.appendChild(make('figcaption', '', cs.shapeName + ' shape'));
         boxes.appendChild(fig);
@@ -185,7 +195,7 @@
       var cs = WT.tab.chordShapes(name, opts, 1);
       shapeName[name] = opts.capo ? cs.shapeName : name;
       if (!$('chk-boxes').checked || !cs.shapes.length || boxes.children.length >= 40) return;
-      var fig = make('figure');
+      var fig = chordFigure(name);
       fig.appendChild(WT.render.chordBox(opts.capo ? cs.shapeName : name, cs.shapes[0], { lefty: $('chk-lefty').checked }));
       if (opts.capo) fig.appendChild(make('figcaption', '', 'sounds ' + name));
       boxes.appendChild(fig);

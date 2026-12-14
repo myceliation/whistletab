@@ -160,7 +160,12 @@
           var ch = doc.createElement('b');
           ch.className = 'cs-chord';
           ch.textContent = s.chord ? (opts.shape && playable(s.chord) ? opts.shape(s.chord) : s.chord) : '\u00a0';
-          if (playable(s.chord)) ch.setAttribute('data-chord', s.chord);
+          if (playable(s.chord)) {
+            ch.setAttribute('data-chord', s.chord);
+            ch.tabIndex = 0;
+            ch.setAttribute('role', 'button');
+            ch.setAttribute('aria-label', s.chord + ' chord. Open all the ways to play it.');
+          }
           seg.appendChild(ch);
         }
         var tx = doc.createElement('span');

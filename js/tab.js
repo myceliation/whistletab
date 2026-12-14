@@ -329,6 +329,7 @@
   function asciiTab(score, positions, opts) {
     var cfg = setup(opts || {});
     var nStr = cfg.strings.length;
+    var showNotes = !opts || opts.noteRows !== false;
     var bars = M.measures(score);
     var smallest = 1;
     score.events.forEach(function (e) { if (e.d < smallest) smallest = e.d; });
@@ -338,19 +339,41 @@
     head.push((score.title || 'Untitled') + (score.composer ? ' (' + score.composer + ')' : ''));
     head.push(cfg.instr.name + (cfg.capo ? ', capo ' + cfg.capo : '') + '. Key: ' + M.keyName(score.key) +
       '. ' + score.time.num + '/' + score.time.den + ', ' + Math.round(score.tempo) + ' beats a minute.');
+    if (showNotes) head.push('Under each tab line: first the note (or chord) played, then its length: w whole, h half, q quarter, e eighth, s sixteenth, . dotted, r rest, 3 triplet.');
     head.push('');
     var labels = cfg.instr.strings.map(stringLabel);
     var width = Math.max.apply(null, labels.map(function (l) { return l.length; }));
-    var out = head.slice(), rows = null, chordRow = '', count = 0;
+    var out = head.slice(), rows = null, chordRow = '', noteRow = '', lenRow = '', count = 0;
     function start() {
       rows = [];
       for (var s = 0; s < nStr; s++) rows.push(labels[s] + new Array(width - labels[s].length + 1).join(' ') + '|');
       chordRow = new Array(width + 2).join(' ');
+      noteRow = new Array(width + 2).join(' ');
+      lenRow = new Array(width + 2).join(' ');
+    }
+    /* write text at a column of a helper row, padding with spaces; skip it if it would overlap */
+    function put(row, col, text) {
+      if (row.length > col) return row;
+      while (row.length < col) row += ' ';
+      return row + text;
+    }
+    var LEN = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't' };
+    function noteText(pitches) {
+      if (!pitches.length) return '';
+      if (pitches.length === 1) return M.noteLabel(pitches[0], score.key, false).replace('♯', '#').replace('♭', 'b');
+      var c = WT.chords && WT.chords.identify(pitches, score.key);
+      if (c && c.score > 0.7) return c.name;
+      var low = Math.min.apply(null, pitches);
+      return M.noteLabel(low, score.key, false).replace('♯', '#').replace('♭', 'b') + '+';
     }
     function flush() {
       if (!rows) return;
       if (chordRow.trim()) out.push(chordRow.replace(/\s+$/, ''));
       for (var s = nStr - 1; s >= 0; s--) out.push(rows[s]);
+      if (showNotes) {
+        if (noteRow.trim()) out.push(noteRow.replace(/\s+$/, ''));
+        if (lenRow.trim()) out.push(lenRow.replace(/\s+$/, ''));
+      }
       out.push('');
       rows = null;
     }
@@ -366,6 +389,14 @@
           while (chordRow.length < rows[0].length) chordRow += ' ';
           chordRow += it.chord;
           w = Math.max(w, it.chord.length + 1);
+        }
+        if (showNotes) {
+          var col = rows[0].length + 1;
+          if (pos) noteRow = put(noteRow, col, noteText(it.pitches));
+          if (it.first || !it.pitches.length) {
+            var lt = (it.pitches.length ? '' : 'r') + (LEN[it.type] || '') + (it.dots ? '.' : '') + (it.tuplet ? '3' : '');
+            lenRow = put(lenRow, col, lt);
+          }
         }
         for (var s = 0; s < nStr; s++) {
           var cell = '';

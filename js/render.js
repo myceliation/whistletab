@@ -252,9 +252,14 @@
           var rec = { it: it, x: cx, grp: grp, sys: si };
           laid.push(rec);
 
-          if (anyChord && it.chord) el('text', { x: cx - 6, y: chordY, 'font-size': 14.5, 'font-weight': 'bold',
-            'font-family': 'Verdana,Geneva,sans-serif', fill: 'currentColor', 'class': 'chordname', 'data-chord': it.chord }, g,
-            it.chord.replace(/#/g, '♯').replace(/([A-G])b/g, '$1♭'));
+          if (anyChord && it.chord) {
+            // a bigger invisible target so a thumb can hit the name; the name itself can take the keyboard
+            el('rect', { x: cx - 10, y: chordY - 19, width: it.chord.length * 9 + 12, height: 28, fill: 'transparent', 'class': 'chordhit', 'data-chord': it.chord }, g);
+            el('text', { x: cx - 6, y: chordY, 'font-size': 14.5, 'font-weight': 'bold',
+              'font-family': 'Verdana,Geneva,sans-serif', fill: 'currentColor', 'class': 'chordname', 'data-chord': it.chord,
+              tabindex: 0, role: 'button', 'aria-label': it.chord + ' chord. Open all the ways to play it.' }, g,
+              it.chord.replace(/#/g, '♯').replace(/([A-G])b/g, '$1♭'));
+          }
 
           if (showStaff) {
             if (!it.notes.length) drawRest(grp, it.type, cx, yTop);
