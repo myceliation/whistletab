@@ -379,6 +379,7 @@ function start() {
   if (playing || !song) return;
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; }
   try { navigator.wakeLock.request('screen').then(l => { lock = l; }, () => {}); } catch (e) {}
+  try { if (window.AndroidApp) window.AndroidApp.keepOn(true); } catch (e) {}   // in the Android app
   measure();
   scrollY = window.scrollY;
   if (inTime()) {
@@ -394,6 +395,7 @@ function stop() {
   playing = false; document.body.classList.remove('playing'); $('play').textContent = 'Play';
   $('count').style.display = 'none';
   if (lock) { lock.release().catch(() => {}); lock = null; }
+  try { if (window.AndroidApp) window.AndroidApp.keepOn(false); } catch (e) {}
 }
 
 function showMode() {
