@@ -1,6 +1,6 @@
 /* WhistleTab: keeps the pages on the phone so the app works with no internet.
    Change VERSION whenever a file below changes, so phones fetch the new copy. */
-const VERSION = 'wt-2026-12-14b';
+const VERSION = 'wt-2026-12-15a';
 const FILES = ['./', 'index.html', 'player.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'LICENSE',
   'css/style.css', 'js/music.js', 'js/abc.js', 'js/chords.js', 'js/tab.js', 'js/chordpop.js', 'js/pitch.js',
   'js/match.js', 'js/io.js', 'js/render.js', 'js/chordsheet.js', 'js/tabtext.js', 'js/app.js', 'js/chordpop.js',

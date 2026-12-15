@@ -365,7 +365,8 @@
 
   /* ---------- listening ---------- */
 
-  var mic = { ctx: null, analyser: null, stream: null, buf: null, on: false, rec: false, frames: [], t0: 0, trace: [] };
+  var mic = { ctx: null, analyser: null, stream: null, buf: null, on: false, rec: false, recorded: false, proc: null, sound: [], samples: 0, t0: 0, trace: [] };
+  var KEEP = 180;         // seconds of sound kept while listening
 
   function showTuner(r) {
     var noteEl = $('tuner-note'), needle = $('tuner-needle');
@@ -419,9 +420,27 @@
       amp: WT.pitch.shortRms(mic.buf.subarray(mic.buf.length - tail), tail) };
     mic.trace.push(frame);
     if (!mic.rec && mic.trace.length > 600) mic.trace.shift();
-    if (mic.rec) mic.frames.push(frame);
     drawRoll(mic.trace);
     requestAnimationFrame(loop);
+  }
+
+  /* The sound itself is kept, and the notes are worked out from it afterwards. The tuner above only runs
+     when the screen is redrawn, which nearly stops when the window is covered. */
+  function keepSound(e) {
+    var block = new Float32Array(e.inputBuffer.getChannelData(0));
+    mic.sound.push(block); mic.samples += block.length;
+    while (mic.samples > KEEP * e.inputBuffer.sampleRate) mic.samples -= mic.sound.shift().length;
+  }
+  function keptFrames() {
+    var all = new Float32Array(mic.samples), at = 0;
+    mic.sound.forEach(function (b) { all.set(b, at); at += b.length; });
+    var range = $('sel-range').value, rate = mic.ctx.sampleRate;
+    if (range !== 'whistle' && rate > 30000) {      // low notes take longest to read: half the samples is enough and four times as fast
+      var half = new Float32Array(all.length >> 1);
+      for (var i = 0; i < half.length; i++) half[i] = (all[2 * i] + all[2 * i + 1]) / 2;
+      all = half; rate /= 2;
+    }
+    return WT.pitch.track(all, rate, { range: range });
   }
 
   function listen() {
@@ -439,8 +458,12 @@
         mic.analyser.fftSize = 2048;
         mic.analyser.smoothingTimeConstant = 0;
         src.connect(mic.analyser);
+        mic.sound = []; mic.samples = 0;
+        mic.proc = mic.ctx.createScriptProcessor(2048, 1, 1);
+        mic.proc.onaudioprocess = keepSound;
+        src.connect(mic.proc); mic.proc.connect(mic.ctx.destination);   // it plays nothing, but must be connected to run
         mic.buf = new Float32Array(2048);
-        mic.on = true; mic.t0 = mic.ctx.currentTime; mic.trace = [];
+        mic.on = true; mic.recorded = false; mic.t0 = mic.ctx.currentTime; mic.trace = [];
         $('btn-listen').textContent = 'Stop listening';
         $('btn-listen').classList.add('active');
         $('btn-record').disabled = false;
@@ -453,7 +476,14 @@
   }
   function stopListening() {
     if (mic.rec) toggleRecord();
+    // whistled a tune without pressing Record: write it out anyway
+    else if (!mic.recorded) {
+      var frames = keptFrames();
+      if (WT.pitch.segment(frames).notes.length >= 3) heard(frames);
+    }
     mic.on = false;
+    if (mic.proc) { mic.proc.onaudioprocess = null; mic.proc = null; }
+    mic.sound = []; mic.samples = 0;
     if (mic.stream) mic.stream.getTracks().forEach(function (t) { t.stop(); });
     if (mic.ctx) mic.ctx.close();
     mic.stream = mic.ctx = null;
@@ -467,12 +497,12 @@
   function toggleRecord() {
     var b = $('btn-record');
     if (!mic.rec) {
-      mic.rec = true; mic.frames = []; mic.trace = [];
+      mic.rec = true; mic.recorded = true; mic.sound = []; mic.samples = 0; mic.trace = [];
       b.textContent = 'Stop'; b.classList.add('recording');
     } else {
       mic.rec = false;
       b.textContent = 'Record'; b.classList.remove('recording');
-      heard(mic.frames);
+      heard(keptFrames());
     }
   }
 
@@ -483,7 +513,11 @@
     var seg = WT.pitch.segment(frames);
     drawRoll(frames, seg.notes.map(function (n) { return { start: n.start, end: n.end, pitch: n.pitch, shift: seg.offset }; }));
     if (seg.notes.length < 2) {
-      summary.textContent = 'It did not hear separate notes. Get closer to the microphone, keep each note steady, and leave a small gap between repeated notes.';
+      var loudest = frames.reduce(function (a, f) { return Math.max(a, f.amp || 0); }, 0);
+      summary.textContent = loudest < 0.001 ?
+        'The microphone is almost silent. Check that the browser is using the right microphone and that it is not muted or turned down in the sound settings.' :
+        'It heard sound but no separate notes. Get closer to the microphone, keep each note steady, and leave a small gap between repeated notes.';
+      box.scrollIntoView({ block: 'nearest' });
       return;
     }
     var score = WT.pitch.toScore(seg.notes, { grid: +$('sel-grid').value });
@@ -520,6 +554,7 @@
     own.appendChild(ob);
     list.appendChild(own);
     setScore(M.cloneScore(score), 'Written from what the microphone heard. Check the rhythm: set the beats in a bar and the pickup, and use Notes ×2 or ÷2 if the note lengths look wrong.', true);
+    $('score-section').scrollIntoView({ block: 'start' });
   }
 
   function openAudio(file) {

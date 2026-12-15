@@ -7,10 +7,12 @@
   var WT = root.WT = root.WT || {};
   var M = WT.music;
 
+  // gate = the quietest sound (rms) that counts. Many PC microphones are very quiet, so it is low;
+  // it is higher for humming, where mains hum could pass for a note.
   var RANGES = {
-    whistle: { min: 450, max: 4500 },      // whistling sits about two octaves above singing
-    voice: { min: 70, max: 1100 },         // humming, singing, guitar, most instruments
-    any: { min: 70, max: 4500 }
+    whistle: { min: 450, max: 4500, gate: 0.001 },   // whistling sits about two octaves above singing
+    voice: { min: 70, max: 4500, gate: 0.005 },      // humming, singing, most instruments; a whistle here is still read right
+    any: { min: 70, max: 4500, gate: 0.005 }
   };
 
   /* YIN pitch detector on one block of samples.
@@ -22,7 +24,7 @@
     var sum = 0;
     for (i = 0; i < n; i++) sum += buf[i] * buf[i];
     var rms = Math.sqrt(sum / n);
-    if (rms < (opts.gate || 0.008)) return { freq: 0, clarity: 0, rms: rms };
+    if (rms < (opts.gate || range.gate)) return { freq: 0, clarity: 0, rms: rms };
 
     var minTau = Math.max(2, Math.floor(sampleRate / range.max));
     var maxTau = Math.min(Math.floor(n / 2), Math.ceil(sampleRate / range.min));
